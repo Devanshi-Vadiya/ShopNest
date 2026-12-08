@@ -13,6 +13,7 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loginAsAdmin, setLoginAsAdmin] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -25,6 +26,7 @@ function LoginForm() {
       const res = await signIn("credentials", {
         email,
         password,
+        role: loginAsAdmin ? "ADMIN" : "USER",
         redirect: false,
       });
 
@@ -104,6 +106,22 @@ function LoginForm() {
           />
         </div>
 
+        <div className="flex items-center gap-2">
+          <input
+            id="login-as-admin"
+            type="checkbox"
+            checked={loginAsAdmin}
+            onChange={(e) => setLoginAsAdmin(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+          />
+          <label
+            htmlFor="login-as-admin"
+            className="text-sm font-medium text-slate-700"
+          >
+            Login as Admin
+          </label>
+        </div>
+
         <button
           type="submit"
           disabled={loading}
@@ -121,7 +139,10 @@ function LoginForm() {
 
       <button
         type="button"
-        onClick={() => signIn("google", { callbackUrl })}
+        onClick={() => {
+          document.cookie = `login_role=${loginAsAdmin ? "ADMIN" : "USER"}; path=/; max-age=300; SameSite=Lax`;
+          signIn("google", { callbackUrl });
+        }}
         className="w-full rounded-md border border-slate-300 bg-white py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
       >
         Continue with Google

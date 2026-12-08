@@ -1,5 +1,6 @@
 import type { NextAuthOptions } from "next-auth";
 import { getServerSession } from "next-auth";
+import { cookies } from "next/headers";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import bcrypt from "bcryptjs";
@@ -16,6 +17,7 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: "Email", type: "email" },
         password: { label: "Password", type: "password" },
+        role: { label: "Role", type: "text" },
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) {
@@ -36,12 +38,18 @@ export const authOptions: NextAuthOptions = {
           return null;
         }
 
+        const selectedRole = credentials.role === "ADMIN" ? "ADMIN" : "USER";
+        if (user.role !== selectedRole) {
+          user.role = selectedRole;
+          await user.save();
+        }
+
         return {
           id: user._id.toString(),
           name: user.name,
           email: user.email,
           image: user.image,
-          role: user.role,
+          role: selectedRole,
         };
       },
     }),
@@ -65,6 +73,10 @@ export const authOptions: NextAuthOptions = {
     async signIn({ user, account }) {
       if (account?.provider === "google") {
         if (!user.email) return false;
+        const cookieStore = await cookies();
+        const requestedRole =
+          cookieStore.get("login_role")?.value === "ADMIN" ? "ADMIN" : "USER";
+
         await connectToDatabase();
         const existing = await User.findOne({
           email: user.email.toLowerCase(),
@@ -74,8 +86,11 @@ export const authOptions: NextAuthOptions = {
             name: user.name || "Google User",
             email: user.email.toLowerCase(),
             image: user.image || undefined,
-            role: "USER",
+            role: requestedRole,
           });
+        } else if (existing.role !== requestedRole) {
+          existing.role = requestedRole;
+          await existing.save();
         }
       }
       return true;
