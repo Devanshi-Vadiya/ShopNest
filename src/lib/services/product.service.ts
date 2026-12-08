@@ -2,7 +2,31 @@ import mongoose from "mongoose";
 import { connectToDatabase } from "@/lib/mongodb";
 import Product from "@/models/Product";
 import Order from "@/models/Order";
+import { DEFAULT_PRODUCTS } from "@/lib/default-products";
 import type { ProductDTO } from "@/types";
+
+let defaultInitPromise: Promise<void> | null = null;
+
+async function ensureDefaultProducts() {
+  if (!defaultInitPromise) {
+    defaultInitPromise = (async () => {
+      const existingCount = await Product.countDocuments();
+      if (existingCount <= 1) {
+        const existingDocs = await Product.find({}, { name: 1 }).lean();
+        const existingNames = new Set(existingDocs.map((d) => d.name));
+        const toInsert = DEFAULT_PRODUCTS.filter(
+          (p) => !existingNames.has(p.name)
+        );
+        if (toInsert.length > 0) {
+          await Product.insertMany(toInsert);
+        }
+      }
+    })().catch(() => {
+      defaultInitPromise = null;
+    });
+  }
+  await defaultInitPromise;
+}
 
 export interface ProductFilterParams {
   search?: string;
@@ -39,6 +63,7 @@ function serializeProduct(doc: Record<string, unknown>): ProductDTO {
 
 export async function listProducts(params: ProductFilterParams = {}) {
   await connectToDatabase();
+  await ensureDefaultProducts();
 
   const {
     search,
@@ -146,6 +171,7 @@ export async function getRelatedProducts(
 
 export async function getFilterOptions() {
   await connectToDatabase();
+  await ensureDefaultProducts();
   const [categories, subCategories, brands] = await Promise.all([
     Product.distinct("category", { isActive: true }),
     Product.distinct("subCategory", { isActive: true }),
